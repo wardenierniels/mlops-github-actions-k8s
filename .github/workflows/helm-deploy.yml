@@ -1,0 +1,57 @@
+name: Build, Push to GHCR and Deploy with Helm
+
+on:
+  push:
+    branches: [ "04_HelmDeploy" ]
+  workflow_dispatch:
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }}
+
+jobs:
+  build-push-and-deploy:
+    runs-on: self-hosted
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Extract metadata (tags, labels)
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          tags: |
+            type=ref,event=branch
+            type=sha
+
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+
+      - name: Deploy with Helm
+        shell: powershell     
+        run: |
+          $helm = "C:\Users\info\AppData\Local\Microsoft\WinGet\Packages\Helm.Helm_Microsoft.Winget.Source_8wekyb3d8bbwe\windows-amd64\helm.exe"
+          $shortSha = "sha-" + "${{ github.sha }}".Substring(0, 7)
+          Write-Host "Deploying image tag: $shortSha"
+          & $helm upgrade --install my-nginx ./nginx-chart `
+            --set image.repository=ghcr.io/wardenierniels/mlops-github-actions-k8s `
+            --set image.tag=$shortSha `
+            --set image.pullPolicy=Always
+          kubectl rollout status deployment/my-nginx-nginx-chart --timeout=90s
+          kubectl get pods,svc
