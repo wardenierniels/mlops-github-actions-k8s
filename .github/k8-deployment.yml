@@ -1,0 +1,21 @@
+name: Deploy Whoami Service
+
+on:
+  push:
+    branches: [ "03_KubernetesDeployment" ]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: self-hosted
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Apply Kubernetes Deployment and Service
+        shell: powershell
+        run: |
+          kubectl apply -f k8s/whoami-deployment.yaml
+          kubectl rollout restart deployment/whoami-deployment
+          kubectl rollout status deployment/whoami-deployment --timeout=60s
+          kubectl get pods,svc
